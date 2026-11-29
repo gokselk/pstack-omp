@@ -1,10 +1,10 @@
 {
   "repository": "https://github.com/cursor/plugins",
   "ref": "main",
-  "commit": "ca782ed8b3c2c521cead8e1720d55c3a5dbf2347",
-  "date": "2026-11-24T02:37:36-08:00",
+  "commit": "4d5593ed7f5d978ab643800443aad3d8c131d289",
+  "date": "2026-11-28T23:18:32-06:00",
   "objects": {
-    "pstack": "971573532de6714a4ddff8ec39b52d021ebf161a",
+    "pstack": "e7c3c1d3bd62fd84ffa7ffdbe91fa0f4983425ac",
     "cursor-team-kit/LICENSE": "ca2bba771cd39dbef6acf96b52481133983451f3",
     "cursor-team-kit/skills/control-cli": "21f3eee2663ae7c78464bfc2a69f6a8cc6c4f7ed",
     "cursor-team-kit/skills/control-ui": "797e6d20a029b2ae757a97951278d308f3b53026",
