@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Modified for omp by pstack-omp (2026): prints UTF-8, which Python on Windows does not default to for a pipe.
 """
 Skill Packager - Creates a distributable .skill file of a skill folder
 
@@ -133,4 +134,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     main()

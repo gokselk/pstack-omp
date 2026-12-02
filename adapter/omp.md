@@ -60,6 +60,7 @@ omp injects every `alwaysApply: true` rule in `~/.omp/agent/rules/` into each ne
   omp asks the user to approve each write, so do not ask before a write, except about the allowlist. Never add an allowlist the user has not set. Never edit `config.yml` or run `omp config set`.
 - Check. For each model that gained a `pstack-*` role, spawn one `task` with that `model` and the task "reply ok". A `not approved` error names the setting that is still missing.
 - Under `omp -p`, or anywhere else without an interactive session, `cfg://` writes fail. Print the settings for the user to set, and stop.
+- Environment. Last, even under `omp -p`, check what pstack's scripts need. Suggest each fix and name the skill that needs it. Never install or change anything. `read` `cfg://shellPath`. Unset, omp runs its built-in shell, which has `rg`, `jq`, and coreutils in-process. Git Bash and other POSIX shells also work. Suggest unsetting a `shellPath` that names PowerShell or `cmd`, since the scripts are shell scripts. Then in `bash`, run each tool below with `--version` and import `yaml` in Python, and suggest each one missing or too old. `poteto-mode` needs `git`, and `bun` for `watch-pr`. `statechart` needs Node 22.18 or later, or `bun`. Its TLC checks need `mise`, or Java 11 or later and `TLA2TOOLS` set to the path of `tla2tools.jar`. `skill-creator` needs Python 3.10 or later with PyYAML.
 
 ## Rewritten paths
 

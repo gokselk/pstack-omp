@@ -78,8 +78,10 @@ fi
 # the temp root, then under home, and --<absolute path>-- elsewhere, with "/", "\",
 # and ":" turned into "-" and a leading "/" dropped. A path that cannot be resolved
 # stays as given. On Windows, omp's shell gives scripts no $HOME, and the temp
-# root, as Node finds it, is $TEMP, which lies under home.
-canonical() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s' "${1%/}"; }
+# root, as Node finds it, is $TEMP, which lies under home. omp names the Windows
+# path, C:\x, which Git Bash's pwd -P spells /c/x, or /tmp/x under $TEMP; there
+# pwd -W gives C:/x, and other shells reject -W.
+canonical() { (cd "$1" 2>/dev/null && { pwd -W 2>/dev/null || pwd -P; }) || printf '%s' "${1%/}"; }
 home_dir=${HOME:-$USERPROFILE}
 home=$(canonical "$home_dir")
 tmp=$(canonical "${TMPDIR:-${TMP:-${TEMP:-/tmp}}}")
@@ -137,11 +139,14 @@ git worktree list --porcelain | awk '/^worktree /{print $2}' | while read -r wt;
 	# they are never searched. Match path followed by "/", "\", or a quote so
 	# glint-482 does not match glint-482-r37. A chat names the path as it was
 	# typed, and macOS's /tmp is /private/tmp, so match each spelling. A chat is
-	# JSON, so a Windows path's "\" is "\\" there.
+	# JSON, so a Windows path's "\" is "\\" there. Git Bash spells C:\x as C:/x,
+	# so a Windows path is also matched with "\".
 	last="-"; last_ts=0
 	wt_real=$(canonical "$wt")
+	spellings=("$wt" "$wt_real" "${wt_real#/private}")
+	case $wt_real in [A-Za-z]:/*) spellings+=("${wt_real//\//\\}") ;; esac
 	paths=()
-	for p in "$wt" "$wt_real" "${wt_real#/private}"; do
+	for p in "${spellings[@]}"; do
 		p=${p//\\/\\\\}
 		paths+=(-e "$p/" -e "$p\"" -e "$p\\\\")
 	done

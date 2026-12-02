@@ -2,7 +2,8 @@
 
 // Generates the omp plugin tree (plugins/pstack), the omp marketplace catalog, and release.json from upstream/pstack,
 // the four cursor-team-kit skills that pstack's playbooks run or name (deslop, control-cli, control-ui, verify-this),
-// and the omp-owned skills in adapter/skills. The files in adapter/overlays replace the upstream files at their paths.
+// and the omp-owned skills in adapter/skills. The diffs in adapter/patches fix upstream files at their paths, and the
+// files in adapter/overlays replace them.
 // Ported from cursor/plugins scripts/generate-pstack-harness-trees.mjs (the Claude Code tree).
 // Usage: node scripts/generate-omp-tree.mjs [--check]
 //
@@ -78,6 +79,10 @@ const OVERLAYS = {
   // Upstream's fills LAST_CHAT from Cursor transcripts, which omp never writes.
   "skills/poteto-mode/scripts/worktree-audit.sh": "06be04b38346ded24ce761d373726f98cd9b9737f20ec98214e88b5f08f521b8",
 };
+// adapter/patches holds small fixes to upstream files, each a unified diff at its tree path plus `.patch`. A patch
+// applies to the file as the tree would ship it otherwise, so an upstream change under it fails the build until it is
+// rebased, and an upstream fix of the same thing fails it until the patch is deleted.
+const PATCHES_DIR = join(ROOT_DIRS[ADAPTER_ROOT], "patches");
 const LINK = /\]\(([^)\s]+)\)/g;
 
 // Every Cursor name a skill uses needs a row in the omp adapter, and its key picks the rows a skill carries, so each
@@ -348,6 +353,13 @@ for (const [path, pin] of Object.entries(OVERLAYS)) {
     if (hash !== pin) problems.push(`upstream changed ${path} (sha256 ${hash}). Port the change into adapter/overlays/${path}, then update its pin`);
   }
 }
+const patches = existsSync(PATCHES_DIR) ? walk(PATCHES_DIR).map((path) => relative(PATCHES_DIR, path).replace(/\.patch$/, "")) : [];
+for (const path of patches) {
+  if (!existsSync(join(PATCHES_DIR, `${path}.patch`))) problems.push(`adapter/patches/${path} is not a .patch file`);
+  else if (Object.hasOwn(OVERLAYS, path)) {
+    problems.push(`adapter/patches/${path}.patch patches a file that adapter/overlays replaces. Port the patch into the overlay`);
+  }
+}
 // omp orders `<version>-omp.<n>` as a semver prerelease, which only works when upstream's version is a plain release.
 const upstreamManifest = JSON.parse(readFileSync(join(PSTACK, "plugin.json"), "utf8"));
 if (!/^\d+\.\d+\.\d+$/.test(upstreamManifest.version)) {
@@ -380,6 +392,48 @@ function resolve(from, href) {
 function has(files, from, path) {
   if (rootOf(path) !== rootOf(from)) return false;
   return files.has(path) || [...files.keys()].some((key) => key.startsWith(`${path}/`));
+}
+
+// Applies adapter/patches/<path>.patch to `bytes`, or names why it cannot. Each hunk goes where its old lines appear
+// after the hunk before it, nearest its line number, so upstream edits elsewhere in the file leave it applying.
+function patched(path, bytes) {
+  const diff = readFileSync(join(PATCHES_DIR, `${path}.patch`), "utf8").split("\n");
+  const hunks = [];
+  for (let i = 0; i < diff.length; i++) {
+    const head = diff[i].match(/^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/);
+    if (!head) continue;
+    const hunk = { old: [], new: [], start: Number(head[1]) - 1 };
+    for (let [left, right] = [Number(head[2] ?? 1), Number(head[3] ?? 1)]; left > 0 || right > 0; ) {
+      const line = diff[++i] ?? "";
+      if (line.startsWith("\\")) continue;
+      if (line[0] !== "+") hunk.old.push(line.slice(1)), left--;
+      if (line[0] !== "-") hunk.new.push(line.slice(1)), right--;
+    }
+    hunks.push(hunk);
+  }
+  const lines = text(bytes).split("\n");
+  const apply = (from, to) => {
+    const out = [];
+    let at = 0;
+    for (const hunk of hunks) {
+      const want = hunk[from];
+      let best;
+      for (let i = at; i + want.length <= lines.length; i++) {
+        const nearer = best === undefined || Math.abs(i - hunk.start) < Math.abs(best - hunk.start);
+        if (nearer && want.every((line, j) => lines[i + j] === line)) best = i;
+      }
+      if (best === undefined) return undefined;
+      out.push(...lines.slice(at, best), ...hunk[to]);
+      at = best + want.length;
+    }
+    return Buffer.from([...out, ...lines.slice(at)].join("\n"));
+  };
+  const patch = `adapter/patches/${path}.patch`;
+  if (hunks.length === 0) return { problem: `${patch} has no hunks` };
+  const forward = apply("old", "new");
+  if (forward) return { bytes: forward };
+  if (apply("new", "old")) return { problem: `upstream already has ${patch}. Delete it` };
+  return { problem: `${patch} no longer applies. Rebase it on upstream's ${path}` };
 }
 
 // Agent Plugins 1.0.0 (`$schema`) makes omp validate SKILL.md frontmatter against the closed Agent Skills
@@ -434,13 +488,22 @@ function render() {
       }),
     );
   }
+  for (const path of patches) {
+    const entry = files.get(path);
+    if (!entry) {
+      problems.push(`adapter/patches/${path}.patch patches ${path}, which is not in the tree. Delete it`);
+      continue;
+    }
+    const { bytes, problem } = patched(path, entry.bytes);
+    if (problem) problems.push(problem);
+    else files.set(path, { ...entry, bytes });
+  }
   for (const path of Object.keys(OVERLAYS)) files.set(path, file(join(OVERLAYS_DIR, path)));
   return files;
 }
 
 // omp installs only the tree, so a relative link that works from upstream/ has to work inside the tree too.
 const files = render();
-const dangling = [];
 for (const [path, entry] of files) {
   if (!path.endsWith(".md")) continue;
   for (const [, href] of text(entry.bytes).matchAll(LINK)) {
@@ -448,8 +511,8 @@ for (const [path, entry] of files) {
     if (!target) continue;
     const folder = path.split("/").slice(0, 2).join("/");
     if (rootOf(path) === ADAPTER_ROOT && !target.startsWith(`${folder}/`)) {
-      dangling.push(`${TREE}/${path} links to ${href}, outside ${folder}. An adapter skill ships byte for byte, so its links stay in its folder`);
-    } else if (!has(files, path, target)) dangling.push(`${TREE}/${path} links to ${href}, which is not in the tree`);
+      problems.push(`${TREE}/${path} links to ${href}, outside ${folder}. An adapter skill ships byte for byte, so its links stay in its folder`);
+    } else if (!has(files, path, target)) problems.push(`${TREE}/${path} links to ${href}, which is not in the tree`);
   }
 }
 // omp also runs on Windows, where a clone cannot check out these names. Upstream syncs land unreviewed, so every
@@ -457,19 +520,19 @@ for (const [path, entry] of files) {
 const WINDOWS_RESERVED = /[<>:"|?*\\\x00-\x1f]|[. ]$|^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 const byLowercase = new Map();
 for (const path of [...walk(UPSTREAM).map((path) => relative(ROOT, path)), ...[...files.keys()].map((path) => `${TREE}/${path}`)]) {
-  if (path.split("/").some((segment) => WINDOWS_RESERVED.test(segment))) dangling.push(`${path} is not a file name Windows allows`);
+  if (path.split("/").some((segment) => WINDOWS_RESERVED.test(segment))) problems.push(`${path} is not a file name Windows allows`);
   const twin = byLowercase.get(path.toLowerCase());
-  if (twin) dangling.push(`${path} and ${twin} differ only by case, which Windows cannot hold together`);
+  if (twin) problems.push(`${path} and ${twin} differ only by case, which Windows cannot hold together`);
   byLowercase.set(path.toLowerCase(), path);
 }
 for (const { name, root } of skills) {
   const frontmatter = text(files.get(`skills/${name}/SKILL.md`).bytes).match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
   if (root !== "pstack" && !/^disable-model-invocation:\s*true\s*$/m.test(frontmatter)) {
-    dangling.push(`skills/${name} is bundled from ${root}, so it must ship with disable-model-invocation: true`);
+    problems.push(`skills/${name} is bundled from ${root}, so it must ship with disable-model-invocation: true`);
   }
 }
-for (const link of dangling) console.log(`FAIL ${link}`);
-if (dangling.length > 0) process.exit(1);
+for (const problem of problems) console.log(`FAIL ${problem}`);
+if (problems.length > 0) process.exit(1);
 
 const json = (value) => ({ bytes: Buffer.from(`${JSON.stringify(value, null, 2)}\n`), executable: false });
 

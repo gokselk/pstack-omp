@@ -1,4 +1,6 @@
-#!/usr/bin/env bun
+#!/bin/sh
+":" //; exec bun "$0" "$@"
+// omp's shell on Windows runs a #! line only for sh or bash, so sh starts bun, which reads line 2 as a string and a comment.
 import { ensureDependenciesInstalled } from "../bootstrap.ts";
 
 ensureDependenciesInstalled();
