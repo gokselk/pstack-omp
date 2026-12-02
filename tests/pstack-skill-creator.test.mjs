@@ -1,6 +1,5 @@
-// skill-creator's Python scripts, run as its SKILL.md runs them: `python -m scripts.<name>` from the skill-creator
-// folder, under omp's shell and the OS's bash. Each test works on a scratch copy, so Python's caches never land in the
-// plugin.
+// pstack-skill-creator's Python scripts, run from its folder as its SKILL.md runs them, under omp's shell and the OS's
+// bash. Each test works on a scratch copy, so Python's caches never land in the plugin.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -10,7 +9,7 @@ import { after, before, test } from "node:test";
 import { inflateRawSync } from "node:zlib";
 import { missing, scratch, SHELLS } from "./tools.mjs";
 
-const SOURCE = resolve("plugins/pstack/skills/skill-creator");
+const SOURCE = resolve("plugins/pstack/skills/pstack-skill-creator");
 const DESCRIPTION = "Packs release notes — fast, and checks them first.";
 
 // Python on Windows outside UTF-8 mode reads and writes files in the ANSI code page, which turned an em dash into

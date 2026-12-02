@@ -63,9 +63,9 @@ const UPSTREAM_GENERATOR = join(UPSTREAM, "scripts/generate-pstack-harness-trees
 const UPSTREAM_TERMS_SHA256 = "a11c0e10a32674256565dcbc0f2d477920e70fcd43dcd636991b776c5fc66f2f";
 // setup-pstack's rule block, whose role lines hold the default slugs. The adapter maps each one by name.
 const DEFAULT_RULE = /^# budget:.*\n((?:[a-z][a-z ,-]*: .+\n)+)/m;
-// The adapter routes to setup-pstack, poteto-mode, deslop, control-cli, control-ui, verify-this, and skill-creator, and
+// The adapter routes to setup-pstack, poteto-mode, deslop, control-cli, control-ui, verify-this, and pstack-skill-creator, and
 // the README names poteto-help.
-const REQUIRED_SKILLS = ["setup-pstack", "poteto-mode", "poteto-help", "deslop", "control-cli", "control-ui", "verify-this", "skill-creator"];
+const REQUIRED_SKILLS = ["setup-pstack", "poteto-mode", "poteto-help", "deslop", "control-cli", "control-ui", "verify-this", "pstack-skill-creator"];
 // Upstream skills the tree leaves out, each with the reason. They are not copied, classified, or routed to, and a
 // relative link to one points at cursor/plugins `main` like any other upstream file the tree lacks.
 const DROPPED_SKILLS = {
