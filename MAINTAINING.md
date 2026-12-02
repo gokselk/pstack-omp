@@ -81,7 +81,7 @@ Per-role models need `task.perCallModel: on` and each base model named by a `mod
 
 ## windows
 
-omp runs on Windows, and the plugin and both scripts were run there on Windows 11 with omp 19.0.1, Git for Windows 2.56, and Node 26. Each item below was observed there.
+omp runs on Windows. The items below were observed there on Windows 11 with omp 19.0.1, Git for Windows 2.56, and Node 26. `check-omp-compat.mjs` later passed there against omp 19.4.1, under both Node 26 and bun 1.4.4.
 
 - `.gitattributes` turns line-ending conversion off. A clone with `core.autocrlf=true` checks the shell scripts out with LF endings and a clean `git status`.
 - omp sets `$PI_SESSION_FILE` for every `bash` call, as a Windows path. A `poteto-mode` feature run with `--plugin-dir` read the skill through `skill://`, spawned `poteto-agent` with the rule's model, had no `task` call rejected, and passed its check. A `reflect` run continuing it with `-c` worked from the chat in context, read no transcript, and listed no session folder.
@@ -124,3 +124,5 @@ The sync or the generator fails, and the scheduled run fails without pushing, wh
 - a skill's `name` differs from its folder, a relative link leaves the tree, a relative link in an `adapter/skills/` skill leaves its own folder or points at a file it lacks, a file name is one Windows cannot check out, or upstream's version is not `MAJOR.MINOR.PATCH`.
 
 A failed run opens an issue titled `Upstream sync failing` with the end of the sync and generator output, or comments on that issue while it is open, and GitHub emails you. Fix the cause, regenerate, and commit. The next passing run closes the issue. CI runs `node scripts/generate-omp-tree.mjs --check` and fails while the tree is out of date or while a path in `upstream/` differs from its object id in `upstream/UPSTREAM.json`.
+
+CI runs the sync and the generator on Node 26, the version `.devcontainer/` uses. GitHub removed Node 20 from Actions runners on 2026-09-23, so use action versions that run on Node 24 or later, such as `actions/checkout@v7`, `actions/setup-node@v7`, and `oven-sh/setup-bun@v2`.
