@@ -22,14 +22,9 @@ const PYTHON = ["python", "python3"].find(
   (cmd) => spawnSync(cmd, ["-c", "import sys; sys.exit(sys.version_info < (3, 10))"], { stdio: "ignore" }).status === 0,
 );
 
-function needs() {
-  const absent = missing("omp", ...(PYTHON ? [] : ["python3"]));
-  if (absent) return absent;
-  if (spawnSync(PYTHON, ["-c", "import yaml"], { stdio: "ignore" }).status === 0) return false;
-  if (process.env.CI) throw new Error(`CI must install PyYAML for ${PYTHON}`);
-  return `needs PyYAML for ${PYTHON}`;
-}
-const skip = needs();
+// quick_validate, and package_skill through it, need PyYAML. SKILL.md runs them with `uv run --with pyyaml`, which
+// installs nothing into the user's Python, so these tests use uv and no PyYAML of their own.
+const skip = missing("omp", "uv", ...(PYTHON ? [] : ["python3"]));
 
 let dir;
 let creator;
@@ -91,19 +86,31 @@ function iteration(files) {
 
 for (const shell of SHELLS) {
   const run = (args, env) => shell.run(`${PYTHON} -m scripts.${args}`, { cwd: creator, env });
+  const runWithYaml = (args) => shell.run(`uv run --no-project --with pyyaml python -m scripts.${args}`, { cwd: creator });
 
   test(`quick_validate accepts a well-formed skill (${shell.name})`, { skip }, () => {
     const path = skill("valid-skill", `name: valid-skill\ndescription: ${DESCRIPTION}`);
-    const { code, output } = run(`quick_validate '${path}'`);
+    const { code, output } = runWithYaml(`quick_validate '${path}'`);
     assert.equal(code, 0, output);
     assert.match(output, /Skill is valid!/);
   });
 
   test(`quick_validate rejects a name that is not kebab-case (${shell.name})`, { skip }, () => {
     const path = skill("bad-name", `name: Bad_Name\ndescription: ${DESCRIPTION}`);
-    const { code, output } = run(`quick_validate '${path}'`);
+    const { code, output } = runWithYaml(`quick_validate '${path}'`);
     assert.equal(code, 1, output);
     assert.match(output, /kebab-case/);
+  });
+
+  // pstack's skills hide themselves from the model's catalog with a field omp reads, outside the Agent Skills set.
+  test(`quick_validate accepts omp's fields and rejects unknown ones (${shell.name})`, { skip }, () => {
+    const omp = skill("hidden-skill", `name: hidden-skill\ndescription: ${DESCRIPTION}\ndisable-model-invocation: true`);
+    const accepted = runWithYaml(`quick_validate '${omp}'`);
+    assert.equal(accepted.code, 0, accepted.output);
+    const typo = skill("typo-skill", `name: typo-skill\ndescription: ${DESCRIPTION}\ndisable-model-invocaton: true`);
+    const rejected = runWithYaml(`quick_validate '${typo}'`);
+    assert.equal(rejected.code, 1, rejected.output);
+    assert.match(rejected.output, /Unexpected key\(s\) in SKILL\.md frontmatter: disable-model-invocaton/);
   });
 
   // Its progress lines carry emoji, which a pipe in Windows' ANSI code page cannot encode.
@@ -117,7 +124,7 @@ for (const shell of SHELLS) {
       ".DS_Store": "x",
     });
     const out = join(path, "..", "dist");
-    const { code, output } = run(`package_skill '${path}' '${out}'`);
+    const { code, output } = runWithYaml(`package_skill '${path}' '${out}'`);
     assert.equal(code, 0, output);
     assert.match(output, /✅ Successfully packaged skill/);
 
@@ -129,7 +136,7 @@ for (const shell of SHELLS) {
   test(`package_skill refuses an invalid skill and writes no package (${shell.name})`, { skip }, () => {
     const path = skill("no-description", "name: no-description");
     const out = join(path, "..", "dist");
-    const { code, output } = run(`package_skill '${path}' '${out}'`);
+    const { code, output } = runWithYaml(`package_skill '${path}' '${out}'`);
     assert.equal(code, 1, output);
     assert.match(output, /Validation failed/);
     assert.equal(existsSync(join(out, "no-description.skill")), false);

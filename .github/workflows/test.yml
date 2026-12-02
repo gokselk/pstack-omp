@@ -52,17 +52,18 @@ jobs:
         with:
           python-version: 3.x
 
+      # skill-creator runs its YAML-reading scripts through `uv run --with pyyaml`, so no PyYAML is installed here.
+      - uses: astral-sh/setup-uv@v7
+
       # statechart's TLC checks.
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
 
-      # skill-creator reads YAML frontmatter. worktree-audit.sh calls rg, which omp's shell has built in but a plain
-      # bash does not.
-      - name: Install PyYAML, ripgrep, and tla2tools.jar
+      # worktree-audit.sh calls rg, which omp's shell has built in but a plain bash does not.
+      - name: Install ripgrep and tla2tools.jar
         run: |
-          python -m pip install pyyaml
           case "$RUNNER_OS" in
             Linux) sudo apt-get install -y ripgrep ;;
             macOS) brew install ripgrep ;;

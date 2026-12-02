@@ -414,7 +414,7 @@ Take `best_description` from the JSON output and update the skill's SKILL.md fro
 Check whether you have access to the `present_files` tool. If you don't, skip this step. If you do, package the skill and present the .skill file to the user:
 
 ```bash
-python -m scripts.package_skill <path/to/skill-folder>
+uv run --no-project --with pyyaml python -m scripts.package_skill <path/to/skill-folder>
 ```
 
 After packaging, direct the user to the resulting `.skill` file path so they can install it.
@@ -427,6 +427,7 @@ After packaging, direct the user to the resulting `.skill` file path so they can
 - **Test runs.** Spawn them with the `task` tool as in Step 1. If runs keep timing out, it's OK to run the test prompts in series rather than in parallel.
 - **Eval viewer.** Under `omp -p`, over SSH, or with no display, run `generate_review.py` with `--static <output_path>` and give the user the path to open. "Submit All Reviews" then downloads `feedback.json`, so ask the user where it landed and copy it into the workspace. Either way, generate the viewer and get the outputs in front of the human before you evaluate them yourself.
 - **Description optimization.** `run_eval.py`, `improve_description.py`, and `run_loop.py` call `omp -p`, so `omp` must be on the PATH. Each `run_eval.py` call writes one temporary project skill under `.omp/skills/`, runs every query against it, counts a trigger when the model reads it, and deletes it afterwards. Save this step until the user agrees the skill is in good shape.
+- **Python packages.** `quick_validate.py`, and `package_skill.py` through it, need PyYAML. Run them with `uv run --no-project --with pyyaml python -m scripts.<name>`, which gives them a cached environment and installs nothing into the user's Python. Without `uv`, plain `python -m scripts.<name>` works where PyYAML is already installed. Homebrew's Python refuses `pip install` (PEP 668), so suggest `brew install uv`, never `--break-system-packages`. The other scripts use only the standard library.
 - **Updating an existing skill.** Keep its folder name and `name` unchanged. Don't edit a skill inside omp's plugin cache, because the next plugin upgrade replaces it. Copy it to a project or user skill folder and edit the copy.
 
 ---

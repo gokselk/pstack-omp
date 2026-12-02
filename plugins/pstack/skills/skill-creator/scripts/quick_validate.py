@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Modified for omp by pstack-omp (2026): reads and writes UTF-8, which Python on Windows does not default to.
+# Modified for omp by pstack-omp (2026): reads and writes UTF-8, which Python on Windows does not default to, and
+# allows the frontmatter fields omp reads besides the Agent Skills ones.
 """
 Quick validation script for skills - minimal version
 """
@@ -39,8 +40,11 @@ def validate_skill(skill_path):
     except yaml.YAMLError as e:
         return False, f"Invalid YAML in frontmatter: {e}"
 
-    # Define allowed properties
-    ALLOWED_PROPERTIES = {'name', 'description', 'license', 'allowed-tools', 'metadata', 'compatibility'}
+    # Define allowed properties: the Agent Skills fields, and the ones omp reads (omp://skills.md)
+    ALLOWED_PROPERTIES = {
+        'name', 'description', 'license', 'allowed-tools', 'metadata', 'compatibility',
+        'disable-model-invocation', 'hide', 'globs', 'alwaysApply', 'enabled',
+    }
 
     # Check for unexpected properties (excluding nested keys under metadata)
     unexpected_keys = set(frontmatter.keys()) - ALLOWED_PROPERTIES

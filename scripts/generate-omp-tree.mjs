@@ -194,12 +194,16 @@ const rewrites = (sections.find((section) => section.heading === REWRITE_SECTION
   .map((row) => row.match(/^\| `([^`]+)` \| `([^`]+)` \|$/)?.slice(1) ?? [row])
   .sort(([a], [b]) => b.length - a.length);
 
-// Bundled skills arrive with pstack, so they must not auto-trigger in sessions that don't use pstack. A kit skill ships
-// with `disable-model-invocation: true` as the last line of its frontmatter, unless it already sets the field.
-const HIDDEN = /^disable-model-invocation:/m;
+// Bundled skills arrive with pstack, so they must not auto-trigger in sessions that don't use pstack. They load through
+// /skill:<name>, or when poteto-mode or another pstack skill reads them. Each upstream and kit skill ships with
+// `disable-model-invocation: true`: a value it sets becomes true, and a skill without the field gets it as the last
+// line of its frontmatter. A skill upstream adds or ships visible, such as setup-pstack, is hidden too.
+const HIDDEN = /^disable-model-invocation:.*$/m;
 const hidden = (body) => {
   const match = body.match(/^---\n([\s\S]*?)\n---/);
-  return !match || HIDDEN.test(match[1]) ? body : `---\n${match[1]}\ndisable-model-invocation: true${body.slice(match[0].length - 4)}`;
+  if (!match) return body;
+  const front = HIDDEN.test(match[1]) ? match[1].replace(HIDDEN, "disable-model-invocation: true") : `${match[1]}\ndisable-model-invocation: true`;
+  return `---\n${front}${body.slice(match[0].length - 4)}`;
 };
 // Upstream pins agents to a Cursor slug such as `claude-opus-5-5-xhigh-fast`. omp reads an agent's `model:` as an omp
 // selector, resolves that slug to its Cursor provider, and runs the agent there or on the session model, depending on
@@ -459,7 +463,7 @@ function render() {
       const isPrompt = root !== ADAPTER_ROOT && /^(skills|agents)\/.*\.md$/.test(key);
       if (!isPrompt) return [key, file(path)];
       const body = source(path);
-      const hide = root === KIT && /^skills\/[^/]+\/SKILL\.md$/.test(key);
+      const hide = root !== ADAPTER_ROOT && /^skills\/[^/]+\/SKILL\.md$/.test(key);
       const agent = /^agents\/[^/]+\.md$/.test(key);
       return [key, { ...file(path), bytes: Buffer.from(hide ? hidden(body) : agent ? forOmp(body, posix.basename(key, ".md")) : body) }];
     }),
@@ -525,10 +529,13 @@ for (const path of [...walk(UPSTREAM).map((path) => relative(ROOT, path)), ...[.
   if (twin) problems.push(`${path} and ${twin} differ only by case, which Windows cannot hold together`);
   byLowercase.set(path.toLowerCase(), path);
 }
+// adapter/skills ship byte for byte, so each must hide itself. An upstream skill fails here only when it has no
+// frontmatter to add the field to.
 for (const { name, root } of skills) {
   const frontmatter = text(files.get(`skills/${name}/SKILL.md`).bytes).match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
-  if (root !== "pstack" && !/^disable-model-invocation:\s*true\s*$/m.test(frontmatter)) {
-    problems.push(`skills/${name} is bundled from ${root}, so it must ship with disable-model-invocation: true`);
+  if (!/^disable-model-invocation:\s*true\s*$/m.test(frontmatter)) {
+    const fix = root === ADAPTER_ROOT ? `Add the line to adapter/skills/${name}/SKILL.md` : "It has no frontmatter. Give it one with a patch in adapter/patches/";
+    problems.push(`skills/${name} ships without disable-model-invocation: true, so omp would list it in every session. ${fix}`);
   }
 }
 for (const problem of problems) console.log(`FAIL ${problem}`);
