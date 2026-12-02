@@ -30,7 +30,7 @@ if (ref.startsWith("-")) throw new Error(`ref ${JSON.stringify(ref)} looks like 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 // github.com rate-limits anonymous git (HTTP 429), from shared Actions runners in particular. The fetch stays
-// anonymous and retries after a pause instead; the daily schedule picks up anything a failed run missed.
+// anonymous and retries after a pause instead; the next scheduled run picks up anything a failed run missed.
 const RETRY_AFTER_SECONDS = [30, 120];
 function fetchWithRetry(cwd, ...args) {
   for (let attempt = 0; ; attempt++) {
