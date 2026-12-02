@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Modified for omp by pstack-omp (2026): reads and writes UTF-8, which Python on Windows does not default to.
+# Modified for omp by pstack-omp (2026): reads and writes UTF-8, which Python on Windows does not default to, and
+# reads a configuration folder that holds its one run's grading.json directly, as SKILL.md lays runs out.
 """
 Aggregate individual run results into benchmark summary statistics.
 
@@ -13,9 +14,15 @@ Usage:
 Example:
     python aggregate_benchmark.py benchmarks/2026-01-15T10-30-00/
 
-The script supports two directory layouts:
+The script supports these directory layouts:
 
-    Workspace layout (from skill-creator iterations):
+    Workspace layout (from skill-creator iterations, as SKILL.md describes):
+    <benchmark_dir>/
+    └── eval-N/
+        ├── with_skill/grading.json
+        └── without_skill/grading.json
+
+    Workspace layout with several runs per configuration:
     <benchmark_dir>/
     └── eval-N/
         ├── with_skill/
@@ -102,15 +109,18 @@ def load_run_results(benchmark_dir: Path) -> dict:
         for config_dir in sorted(eval_dir.iterdir()):
             if not config_dir.is_dir():
                 continue
-            # Skip non-config directories (inputs, outputs, etc.)
-            if not list(config_dir.glob("run-*")):
+            # A config holds run-N folders, or is its one run itself. Other folders (inputs, outputs) are skipped.
+            run_dirs = sorted(config_dir.glob("run-*"))
+            if not run_dirs and (config_dir / "grading.json").exists():
+                run_dirs = [config_dir]
+            if not run_dirs:
                 continue
             config = config_dir.name
             if config not in results:
                 results[config] = []
 
-            for run_dir in sorted(config_dir.glob("run-*")):
-                run_number = int(run_dir.name.split("-")[1])
+            for run_dir in run_dirs:
+                run_number = 1 if run_dir == config_dir else int(run_dir.name.split("-")[1])
                 grading_file = run_dir / "grading.json"
 
                 if not grading_file.exists():

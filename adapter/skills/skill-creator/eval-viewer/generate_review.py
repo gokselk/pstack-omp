@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Modified for omp by pstack-omp (2026): reads and writes UTF-8, which Python on Windows does not default to.
+# Modified for omp by pstack-omp (2026): reads and writes UTF-8, which Python on Windows does not default to, and
+# finds a run's prompt in its eval folder when the run sits in a run-N folder under its configuration.
 """Generate and serve a review page for eval results.
 
 Reads the workspace directory, discovers runs (directories with outputs/),
@@ -88,8 +89,8 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
     prompt = ""
     eval_id = None
 
-    # Try eval_metadata.json
-    for candidate in [run_dir / "eval_metadata.json", run_dir.parent / "eval_metadata.json"]:
+    # Try eval_metadata.json in the run, its configuration folder, and its eval folder (for eval-N/<config>/run-N/)
+    for candidate in [run_dir / "eval_metadata.json", run_dir.parent / "eval_metadata.json", run_dir.parent.parent / "eval_metadata.json"]:
         if candidate.exists():
             try:
                 metadata = json.loads(candidate.read_text(encoding="utf-8"))

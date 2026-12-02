@@ -157,8 +157,9 @@ for (const shell of SHELLS) {
     assert.equal(html.includes("â€”"), false);
   });
 
-  // aggregate_benchmark reads `<config>/run-<N>/grading.json`. A run's pass rate is its share of two expectations, so
-  // the pass rates [1, 0.5] and [0.5, 0] give means 0.75 and 0.25, each with a sample stddev of 0.3536.
+  // aggregate_benchmark reads `<config>/run-<N>/grading.json`, or `<config>/grading.json` for SKILL.md's one run per
+  // configuration. A run's pass rate is its share of two expectations, so the pass rates [1, 0.5] and [0.5, 0] give
+  // means 0.75 and 0.25, each with a sample stddev of 0.3536.
   const PASS_RATES = { with_skill: [1, 0.5], without_skill: [0.5, 0] };
 
   test(`aggregate_benchmark turns an iteration's gradings into benchmark.json and .md (${shell.name})`, { skip }, () => {
@@ -192,6 +193,24 @@ for (const shell of SHELLS) {
     assert.ok(markdown.includes("| Pass Rate | 75% ± 35% | 25% ± 35% | +0.50 |"), markdown);
   });
 
+  // SKILL.md saves one run per configuration, with grading.json beside `outputs/` in the configuration folder.
+  test(`aggregate_benchmark reads SKILL.md's one run per configuration (${shell.name})`, { skip }, () => {
+    const grading = (rate) =>
+      JSON.stringify({ summary: { pass_rate: rate, passed: rate * 2, failed: 2 - rate * 2, total: 2 }, expectations: [] });
+    const path = iteration({
+      "with_skill/outputs/notes.md": "notes",
+      "with_skill/grading.json": grading(1),
+      "without_skill/outputs/notes.md": "notes",
+      "without_skill/grading.json": grading(0.5),
+    });
+    const { code, output } = run(`aggregate_benchmark '${path}' --skill-name notes-skill`);
+    assert.equal(code, 0, output);
+    const benchmark = JSON.parse(readFileSync(join(path, "benchmark.json"), "utf8"));
+    assert.deepEqual(benchmark.run_summary.with_skill.pass_rate, { mean: 1, stddev: 0, min: 1, max: 1 });
+    assert.deepEqual(benchmark.run_summary.without_skill.pass_rate, { mean: 0.5, stddev: 0, min: 0.5, max: 0.5 });
+    assert.equal(benchmark.run_summary.delta.pass_rate, "+0.50");
+  });
+
   // SKILL.md saves each configuration's outputs to `<config>/outputs/`. A viewer that started a server instead would
   // never exit, and the shell's timeout would fail the run.
   test(`generate_review --static writes a viewer that embeds every run's outputs (${shell.name})`, { skip }, () => {
@@ -210,6 +229,22 @@ for (const shell of SHELLS) {
     assert.deepEqual(
       data.runs.map((r) => [r.prompt, r.outputs]),
       [shown, shown],
+    );
+  });
+
+  // With several runs per configuration, each run's outputs sit in `<config>/run-<N>/outputs/`, two folders below the
+  // eval_metadata.json that holds the prompt.
+  test(`generate_review --static finds the prompt of a run in a run-N folder (${shell.name})`, { skip }, () => {
+    const path = iteration({ "with_skill/run-1/outputs/notes.md": "notes", "without_skill/run-1/outputs/notes.md": "notes" });
+    const html = join(path, "..", "review.html");
+    const { code, output } = shell.run(`${PYTHON} eval-viewer/generate_review.py '${path}' --static '${html}'`, {
+      cwd: creator,
+    });
+    assert.equal(code, 0, output);
+    const data = JSON.parse(readFileSync(html, "utf8").match(/const EMBEDDED_DATA = (.*);$/m)[1]);
+    assert.deepEqual(
+      data.runs.map((r) => r.prompt),
+      ["pack my notes", "pack my notes"],
     );
   });
 
