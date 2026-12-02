@@ -9,7 +9,7 @@ import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { missing, ompBash, POSIX_SUITE, scratch, SHELLS } from "./tools.mjs";
+import { missing, ompBash, scratch, SHELLS } from "./tools.mjs";
 
 const SKILL = "plugins/pstack/skills/statechart";
 const LAUNCHER = resolve(SKILL, "scripts/statechart").replaceAll("\\", "/");
@@ -24,8 +24,10 @@ function missingTlc() {
 }
 
 // Upstream runs `node --test test/*.test.ts`. Each file runs here as its own test, in parallel like upstream's run, so
-// a failure names its file. The launcher tests below cover statechart on Windows.
-describe("upstream's statechart suite", { skip: POSIX_SUITE, concurrency: Math.max(1, availableParallelism() - 1) }, () => {
+// a failure names its file. Most of its time is TLC, which is Java and the same on every OS, and it takes minutes on a
+// small runner, so it runs on Linux only. The launcher tests below run real TLC on every OS.
+const LINUX_ONLY = process.platform !== "linux" && "upstream's TLC-heavy suite runs on Linux only";
+describe("upstream's statechart suite", { skip: LINUX_ONLY, concurrency: Math.max(1, availableParallelism() - 1) }, () => {
   // The suite reads ../references/, so it runs in a copy of the whole skill. Its render tests install pele and
   // mermaid with npm into XDG_CACHE_HOME, which the scratch folder holds. NODE_TEST_CONTEXT, set by this runner, would
   // make an inner `node --test` report to this one instead of running as its own run.
