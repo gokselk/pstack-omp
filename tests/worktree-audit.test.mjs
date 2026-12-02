@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { after, before, test } from "node:test";
-import { missing, scratch, SHELLS } from "./tools.mjs";
+import { missing, removeOmpHome, scratch, SHELLS } from "./tools.mjs";
 
 const SCRIPT = resolve("plugins/pstack/skills/poteto-mode/scripts/worktree-audit.sh").replaceAll("\\", "/");
 const DAY = 86_400;
@@ -101,7 +101,7 @@ before(() => {
 });
 
 after(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
+  for (const dir of dirs) removeOmpHome(dir);
 });
 
 for (const shell of SHELLS) {

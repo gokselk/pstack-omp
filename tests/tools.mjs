@@ -27,27 +27,35 @@ export const POSIX_SUITE = process.platform === "win32" && "upstream's test harn
 // Runs a command line the way the agent's `bash` tool does: omp's RPC `bash` command goes through the same
 // executeBash path, with its in-process coreutils and its Windows Python UTF-8 defaults. `omp bash -c` is not that
 // path: on Windows it resolves `sort` to system32's. RPC mode starts only with a model configured, so it gets a dummy
-// API key; no model is ever called. Without `home`, omp runs in a scratch home that is removed afterwards.
-export function ompBash(command, { cwd, home, env = {} } = {}) {
-  const ownHome = home ?? scratch("omp-home");
-  try {
-    const request = `${JSON.stringify({ id: "pstack-test", type: "bash", command })}\n`;
-    // omp leaves a cwd equal to home for a temp dir unless told otherwise, and tests may run in their scratch home.
-    const { stdout } = run("omp", ["--mode", "rpc", "--no-session", "--allow-home"], {
-      cwd,
-      home: ownHome,
-      env: { ANTHROPIC_API_KEY: "unused", ...env },
-      input: request,
-    });
-    const line = stdout.split("\n").find((frame) => frame.includes('"id":"pstack-test"'));
-    if (!line) throw new Error(`omp --mode rpc answered no bash response:\n${stdout.slice(-2000)}`);
-    const { success, error, data } = JSON.parse(line);
-    if (!success) throw new Error(`omp --mode rpc bash failed: ${error}`);
-    if (data.truncated) throw new Error(`omp truncated the output of: ${command}`);
-    return { code: data.exitCode, output: data.output };
-  } finally {
-    if (!home) rmSync(ownHome, { recursive: true, force: true, maxRetries: 10 });
+// API key; no model is ever called. Without `home`, omp runs in one scratch home shared by this test file's calls.
+export function ompBash(command, { cwd, home = sharedOmpHome(), env = {} } = {}) {
+  const request = `${JSON.stringify({ id: "pstack-test", type: "bash", command })}\n`;
+  // omp leaves a cwd equal to home for a temp dir unless told otherwise, and tests may run in their scratch home.
+  const { stdout } = run("omp", ["--mode", "rpc", "--no-session", "--allow-home"], {
+    cwd,
+    home,
+    env: { ANTHROPIC_API_KEY: "unused", ...env },
+    input: request,
+  });
+  const line = stdout.split("\n").find((frame) => frame.includes('"id":"pstack-test"'));
+  if (!line) throw new Error(`omp --mode rpc answered no bash response:\n${stdout.slice(-2000)}`);
+  const { success, error, data } = JSON.parse(line);
+  if (!success) throw new Error(`omp --mode rpc bash failed: ${error}`);
+  if (data.truncated) throw new Error(`omp truncated the output of: ${command}`);
+  return { code: data.exitCode, output: data.output };
+}
+
+// omp starts a daemon in its home that outlives each call by a few seconds, and on Windows it holds files there
+// until it exits. Remove a home omp ran in with this.
+export const removeOmpHome = (dir) => rmSync(dir, { recursive: true, force: true, maxRetries: 30, retryDelay: 200 });
+
+let ompHome;
+function sharedOmpHome() {
+  if (!ompHome) {
+    ompHome = scratch("omp-home");
+    process.on("exit", () => removeOmpHome(ompHome));
   }
+  return ompHome;
 }
 
 // Runs a command line through the OS's own bash: Git Bash on Windows, which omp's `shellPath` can point at, and
