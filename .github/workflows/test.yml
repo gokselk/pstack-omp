@@ -68,8 +68,9 @@ jobs:
           esac
           jar="$RUNNER_TEMP/tla2tools.jar"
           curl -fsSL -o "$jar" "$TLA2TOOLS_URL"
-          sum=$(sha256sum "$jar" 2>/dev/null || shasum -a 256 "$jar")
-          test "${sum%% *}" = "$TLA2TOOLS_SHA256"
+          # From stdin: sha256sum escapes a file name holding "\", as $RUNNER_TEMP does on Windows, and prefixes the sum.
+          sum=$( (sha256sum 2>/dev/null || shasum -a 256) < "$jar")
+          test "${sum%% *}" = "$TLA2TOOLS_SHA256" || { echo "tla2tools.jar has sha256 ${sum%% *}, not $TLA2TOOLS_SHA256"; exit 1; }
           echo "TLA2TOOLS=$jar" >> "$GITHUB_ENV"
 
       # setup-bun puts ~/.bun/bin, where global installs land, on PATH.
