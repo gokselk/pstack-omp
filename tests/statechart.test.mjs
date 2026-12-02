@@ -27,6 +27,12 @@ function missingTlc() {
 // a failure names its file. Most of its time is TLC, which is Java and the same on every OS, and it takes minutes on a
 // small runner, so it runs on Linux only. The launcher tests below run real TLC on every OS.
 const LINUX_ONLY = process.platform !== "linux" && "upstream's TLC-heavy suite runs on Linux only";
+// These files check TLC's output across upstream's corpus and take minutes each, so they run only when
+// STATECHART_FULL_SUITE is "true", as on the daily run. cli.test.ts covers what our patches change.
+const TLC_HEAVY = new Set(["corpus.test.ts", "differential.test.ts", "plain-tlc.test.ts", "tlc-out.test.ts"]);
+const files = readdirSync(join(SKILL, "scripts/test"))
+  .filter((name) => name.endsWith(".test.ts"))
+  .filter((name) => process.env.STATECHART_FULL_SUITE === "true" || !TLC_HEAVY.has(name));
 describe("upstream's statechart suite", { skip: LINUX_ONLY, concurrency: Math.max(1, availableParallelism() - 1) }, () => {
   // The suite reads ../references/, so it runs in a copy of the whole skill. Its render tests install pele and
   // mermaid with npm into XDG_CACHE_HOME, which the scratch folder holds. NODE_TEST_CONTEXT, set by this runner, would
@@ -44,7 +50,7 @@ describe("upstream's statechart suite", { skip: LINUX_ONLY, concurrency: Math.ma
   });
   after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
 
-  for (const file of readdirSync(join(SKILL, "scripts/test")).filter((name) => name.endsWith(".test.ts")))
+  for (const file of files)
     test(file, async () => {
       const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "--test", `test/${file}`], {
         cwd,
