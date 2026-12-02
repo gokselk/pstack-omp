@@ -1,5 +1,5 @@
 {
-  // Linux, as CI runs the generator: ubuntu-latest with Node 26.
+  // Linux, as CI runs the generator on ubuntu-latest, with CI's Node major.
   "name": "pstack-omp",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:5-26-bookworm"
 }
