@@ -48,6 +48,10 @@ function fetchWithRetry(cwd, ...args) {
 const tmp = mkdtempSync(join(tmpdir(), "pstack-upstream-"));
 try {
   git(tmp, "init", "--quiet");
+  // Git for Windows sets core.autocrlf in its system config, which would check upstream's files out with CRLF
+  // endings and change their object ids here.
+  git(tmp, "config", "core.autocrlf", "false");
+  git(tmp, "config", "core.eol", "lf");
   git(tmp, "remote", "add", "origin", REPO);
   // Non-cone patterns, so a single file such as cursor-team-kit/LICENSE can be checked out.
   git(tmp, "sparse-checkout", "set", "--no-cone", ...VENDORED.map((path) => `/${path}`));
