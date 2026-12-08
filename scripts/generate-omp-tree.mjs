@@ -91,8 +91,9 @@ const LINK = /\]\(([^)\s]+)\)/g;
 // Every Cursor name a skill uses needs a row in the omp adapter, and its key picks the rows a skill carries, so each
 // key is the text of one row or a section heading. The keys are the upstream Claude Code generator's, with each value
 // of `readonly` and `environment` keyed apart and its grok- and gpt- keys folded into gemini-, plus cursor-team-kit,
-// whose skills pstack names and this tree ships, and Cursor's create-skill, /loop, Custom Modes, Plan Mode, Projects,
-// and install commands, which the Claude Code tree leaves unmapped.
+// whose skills pstack names and this tree ships, and Cursor's create-skill, /loop, /visualize, Custom Modes, Plan Mode,
+// Projects, sidebar chats, and install commands, which the Claude Code tree leaves unmapped. The pinned chats key skips
+// a bare "sidebar": poteto-help's "Customize in the sidebar" is an install step, which the /add-plugin row covers.
 // A key that stops matching drops its rows with no error. Upstream 0.15.43 reworded reflect to "the active transcript"
 // and "the whole transcript", which the agent-transcripts key did not match, so that sync shipped reflect without its
 // transcripts row. A bare "transcript" would also match the terminal transcripts of control-cli and verify-this. Writing
@@ -127,6 +128,8 @@ const TERMS = [
   { key: "Custom Mode", re: /Custom Modes?|custom modes?/ },
   { key: "Plan Mode", re: /Plan Mode/ },
   { key: "/add-plugin", re: /\/add-plugin|\/plugin install/ },
+  { key: "`/visualize`", re: /`\/visualize`/ },
+  { key: "pinned chats", re: /\bpinned (and active )?chats?\b/ },
 ];
 const ROUTE_KEY = "Run another pstack skill";
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -175,6 +178,10 @@ const skills = [...SKILL_ROOTS, ADAPTER_ROOT].flatMap((root) =>
 const skillNames = skills.map(({ name }) => name);
 // A path under skills/<name>/ of a dropped upstream skill, relative to its root.
 const isDropped = (root, path) => root !== ADAPTER_ROOT && /^skills\/[^/]+\//.test(path) && Object.hasOwn(DROPPED_SKILLS, path.split("/")[1]);
+// A table row that links a dropped skill, such as poteto-help's row for `/make-bot-ui`, offers a skill omp users cannot
+// run, so skill files ship without it. The README and the guide keep theirs: they are upstream's pages for people.
+const linksDropped = (line) => line.startsWith("| ") && Object.keys(DROPPED_SKILLS).some((name) => line.includes(`](../${name}/`));
+const withoutDroppedRows = (body) => body.split("\n").filter((line) => !linksDropped(line)).join("\n");
 const skillDir = ({ name, root }) => join(ROOT_DIRS[root], "skills", name);
 const rootOf = (path) => skills.find(({ name }) => `${path}/`.startsWith(`skills/${name}/`))?.root ?? "pstack";
 const agents = readdirSync(AGENTS).filter((name) => name.endsWith(".md"));
@@ -494,7 +501,7 @@ function render() {
     copies.map(([root, path]) => {
       const key = relative(ROOT_DIRS[root], path);
       if (root === ADAPTER_ROOT || !key.endsWith(".md")) return [key, file(path)];
-      const body = source(path);
+      const body = key.startsWith("skills/") ? withoutDroppedRows(source(path)) : source(path);
       const hide = /^skills\/[^/]+\/SKILL\.md$/.test(key);
       const agent = /^agents\/[^/]+\.md$/.test(key);
       return [key, { ...file(path), bytes: Buffer.from(hide ? hidden(body) : agent ? forOmp(body, posix.basename(key, ".md")) : body) }];
@@ -542,6 +549,14 @@ function render() {
 const files = render();
 for (const [path, entry] of files) {
   if (!path.endsWith(".md")) continue;
+  // A dropped skill's link survives only as a cursor/plugins URL, so this also catches prose and a changed row format.
+  if (path.startsWith("skills/") && rootOf(path) !== ADAPTER_ROOT) {
+    for (const name of Object.keys(DROPPED_SKILLS)) {
+      if (new RegExp(`${GITHUB}/(blob|tree)/main/[^/)]+/skills/${name}[/)#?]`).test(text(entry.bytes))) {
+        problems.push(`${TREE}/${path} links to ${name}, which DROPPED_SKILLS leaves out. Remove the link in the generator, as for a table row that links it`);
+      }
+    }
+  }
   for (const [, href] of text(entry.bytes).matchAll(LINK)) {
     const target = resolve(path, href);
     if (!target) continue;
