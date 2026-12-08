@@ -5,7 +5,9 @@
 // and the omp-owned skills in adapter/skills. The diffs in adapter/patches fix upstream files at their paths, and the
 // files in adapter/overlays replace them.
 // Ported from cursor/plugins scripts/generate-pstack-harness-trees.mjs (the Claude Code tree).
-// Usage: node scripts/generate-omp-tree.mjs [--check]
+// Usage: node scripts/generate-omp-tree.mjs [--check] [--accept-dropped-rows]
+// Writing fails when a skill or agent would carry fewer adapter rows than its copy in the tree on disk, unless
+// --accept-dropped-rows is passed. --check compares the tree on disk with what it would write.
 //
 // The plugin version is `<upstream version>-omp.<n>`. `n` restarts at 1 when upstream's version changes and goes up
 // by one whenever the generated content changes without it, so `omp plugin upgrade` sees every change.
@@ -55,6 +57,7 @@ const MARKETPLACE_OWNER = "Göksel Kabadayı";
 const FORK = "https://github.com/gokselk/pstack-omp";
 const RELEASE = "release.json";
 const COMMAND = "node scripts/generate-omp-tree.mjs";
+const CHECK = process.argv.includes("--check");
 const GITHUB = "https://github.com/cursor/plugins";
 // Upstream's Claude Code generator keys each Cursor name its skills use in its TERMS list, so a changed list is the
 // signal to port the new names to adapter/omp.md and TERMS here. The sync vendors that script for this. Upstream's
@@ -90,6 +93,10 @@ const LINK = /\]\(([^)\s]+)\)/g;
 // of `readonly` and `environment` keyed apart and its grok- and gpt- keys folded into gemini-, plus cursor-team-kit,
 // whose skills pstack names and this tree ships, and Cursor's create-skill, /loop, Custom Modes, Plan Mode, Projects,
 // and install commands, which the Claude Code tree leaves unmapped.
+// A key that stops matching drops its rows with no error. Upstream 0.15.43 reworded reflect to "the active transcript"
+// and "the whole transcript", which the agent-transcripts key did not match, so that sync shipped reflect without its
+// transcripts row. A bare "transcript" would also match the terminal transcripts of control-cli and verify-this. Writing
+// the tree now fails when a file would lose a row the tree on disk has; see the guard below.
 const TERMS = [
   { key: "`Task`", re: /`Task`|\bTask (tool|subagent|call)/ },
   { key: "`AskQuestion`", re: /AskQuestion/ },
@@ -112,7 +119,7 @@ const TERMS = [
   { key: ".cursor/skills/", re: /\.cursor\/skills/ },
   { key: "~/.cursor/plugins/", re: /\.cursor\/plugins|\.cursor-plugin/ },
   { key: ".cursor/rules/", re: /\.cursor\/rules|always-applied rule/ },
-  { key: "agent-transcripts", re: /agent-transcripts|\.cursor\/projects/ },
+  { key: "agent-transcripts", re: /agent-transcripts|\.cursor\/projects|\b(active|whole) transcript\b/ },
   { key: "Cursor-only features", re: /Bugbot|Cursor [Aa]utomation|cursor\.(sh|com)\/automations|[Cc]loud [Aa]gent|built-in PR tool|Project workers?|Cursor Projects?/ },
   { key: "cursor-team-kit", re: /cursor-team-kit/ },
   { key: "create-skill", re: /create-skill/ },
@@ -286,15 +293,16 @@ function mappingFor({ usesCursorNames, name, what }) {
   }
   const used = sections.filter((section) => section.rows.some((row) => picked.has(row)));
   const own = sections.find((section) => section.heading === name);
+  const rows = used.flatMap((section) => section.rows.filter((row) => picked.has(row)));
   const block = [
     `In omp, map the Cursor names in this ${what} with these rows. \`skill://${ADAPTER_SKILL}\` has the full map. ` +
       "If a Cursor field has no row in either, drop it and say so. Never pass a field or value the tool schema rejects. " +
       "Write the omp name, never the Cursor one, in replies, briefs, and questions to the user.",
     ...used.map((section) => paragraphs(section.prose)).filter(Boolean),
-    ["| Cursor | omp |", "| --- | --- |", ...used.flatMap((section) => section.rows.filter((row) => picked.has(row)))].join("\n"),
+    ["| Cursor | omp |", "| --- | --- |", ...rows].join("\n"),
     ...(own ? [paragraphs(own.prose)] : []),
   ];
-  return { text: block.join("\n\n"), missing };
+  return { text: block.join("\n\n"), missing, rows };
 }
 
 const problems = [];
@@ -379,10 +387,25 @@ const upstreamManifest = JSON.parse(readFileSync(join(PSTACK, "plugin.json"), "u
 if (!/^\d+\.\d+\.\d+$/.test(upstreamManifest.version)) {
   problems.push(`plugin.json version ${JSON.stringify(upstreamManifest.version)} is not MAJOR.MINOR.PATCH`);
 }
+// A TERMS key that stops matching upstream's wording drops its row silently, so writing the tree fails when a file
+// would lose an adapter row its copy on disk carries. A row is known by its first cell, so rewording its omp column is
+// not a drop. --check skips this, since there the tree on disk is the tree being checked.
+const firstCell = (row) => row.split(/(?<!\\)\|/)[1].trim();
+const adapterCells = new Set(sections.flatMap((section) => section.rows.map(firstCell)));
+const guardRows = !CHECK && !process.argv.includes("--accept-dropped-rows");
 for (const [path, entry] of classes) {
-  if (!entry.wrap) continue;
-  const { missing } = mappingFor(entry);
+  const { missing, rows } = entry.wrap ? mappingFor(entry) : { missing: [], rows: [] };
   for (const key of missing) problems.push(`adapter/omp.md has no row or section for ${key}, used by ${path}`);
+  if (!guardRows || !existsSync(join(OUT, path))) continue;
+  const carried = new Set(rows.map(firstCell));
+  const onDisk = readFileSync(join(OUT, path), "utf8").split("\n").filter((line) => line.startsWith("| ")).map(firstCell);
+  for (const cell of new Set(onDisk)) {
+    if (adapterCells.has(cell) && !carried.has(cell)) {
+      problems.push(
+        `${path} no longer carries the adapter row ${cell}, which the tree on disk has. If it still relies on that Cursor name, widen its key in TERMS. Otherwise rerun with --accept-dropped-rows`,
+      );
+    }
+  }
 }
 for (const [from, to] of rewrites) {
   if (to === undefined) problems.push(`adapter/omp.md "${REWRITE_SECTION}" row is not two code spans: ${from}`);
@@ -597,7 +620,7 @@ const version = `${manifest.version}-omp.${n}`;
 const outputs = outputsFor(version);
 outputs.set(RELEASE, json({ version, upstreamVersion: manifest.version, digest }));
 
-if (process.argv.includes("--check")) {
+if (CHECK) {
   const onDisk = new Map(existsSync(OUT) ? walk(OUT).map((path) => [relative(ROOT, path), file(path)]) : []);
   for (const path of [MARKETPLACE, RELEASE]) if (existsSync(join(ROOT, path))) onDisk.set(path, file(join(ROOT, path)));
   const drifted = [...new Set([...outputs.keys(), ...onDisk.keys()])].sort().filter((path) => {
