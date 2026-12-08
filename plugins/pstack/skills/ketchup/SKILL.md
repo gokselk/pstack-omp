@@ -10,7 +10,7 @@ In omp, map the Cursor names in this skill with these rows. `skill://pstack-omp-
 
 | Cursor | omp |
 | --- | --- |
-| `/visualize` | omp has no `/visualize` command. Draw the chart yourself in the reply. omp renders a `mermaid` block and an `svg` block inline. |
+| `/visualize` | omp has no `/visualize` command. When your system prompt has rules for visuals, follow them: omp draws a chart under a numeric Markdown table, so that table is the chart, and it renders `mermaid` and `svg` blocks inline. Without those rules, as in a subagent or under `omp -p`, nothing is drawn, so give the numbers as a Markdown table. |
 
 Catch the user up on what changed in this chat since the last message they wrote before `/ketchup`, and help them understand each change, not only where it stands. Then lay out every call waiting on them so they can make it from your reply alone. Notifications and subagent results are not their messages. Assume the user remembers their last message and nothing after it.
 

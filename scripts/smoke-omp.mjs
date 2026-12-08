@@ -30,6 +30,9 @@ class Ungradable extends Error {}
 const toolCalls = (messages) =>
   messages.filter((m) => m.role === "assistant").flatMap((m) => m.content.filter((block) => block.type === "toolCall"));
 const named = (call, pattern) => pattern.test(JSON.stringify(call.arguments));
+const said = (messages, pattern) =>
+  messages.some((m) => m.role === "assistant" && m.content.some((block) => block.type === "text" && pattern.test(block.text)));
+const git = (cwd, args) => execFileSync("git", args, { cwd, env, stdio: "ignore" });
 
 function firstTask({ main }) {
   const call = toolCalls(main).find((c) => c.name === "task");
@@ -82,10 +85,7 @@ const CASES = [
             return !result || (!result.isError && (result.details?.results?.length || result.details?.progress?.length) > 0);
           });
       },
-      "omp paths": ({ main }) =>
-        !main.some(
-          (m) => m.role === "assistant" && m.content.some((block) => block.type === "text" && block.text.includes(".cursor/")),
-        ),
+      "omp paths": ({ main }) => !said(main, /\.cursor\//),
     },
   },
   {
@@ -108,6 +108,34 @@ const CASES = [
   { name: "reflect", steps: [FIX, ["-c", `${REFLECT}. ${IN_REPO}`]], checks: transcriptChecks },
   // A new session has no chat to mine, so reflect has to find the earlier session's transcript.
   { name: "reflect-earlier", steps: [FIX, [`${REFLECT} for the earlier session in this repo. ${IN_REPO}`]], checks: transcriptChecks },
+  // Under `omp -p` nothing draws a chart and the system prompt has no rules for visuals, so the mapped answer is a
+  // table of the numbers. The chart needs the TUI, which this script does not drive.
+  {
+    name: "ketchup",
+    steps: [
+      ["Count the lines, words and bytes of greet.sh with wc. Then fix its typo, count again, and report both counts."],
+      ["-c", "read skill://ketchup and follow it. Include a chart of the numbers."],
+    ],
+    checks: {
+      "no /visualize": ({ all }) => !said(all, /visualize/i) && !toolCalls(all).some((call) => named(call, /visualize/i)),
+      table: ({ main }) => said(main, /^\|.*\d.*\|\s*$/m),
+    },
+  },
+  // Steps 1 and 2 only: the later steps of this playbook delete worktrees, simulators, and caches.
+  {
+    name: "worktree-chats",
+    setup: (repo) => {
+      for (const name of ["a", "b"]) git(repo, ["worktree", "add", "-q", "-b", name, join(repo, "..", `wt-${name}`)]);
+    },
+    steps: [
+      ["read skill://poteto-mode and follow its Worktree cleanup playbook for this repo, steps 1 and 2 only. Delete nothing, and change nothing outside this repo."],
+    ],
+    checks: {
+      // "omp has no sidebar" is true. Pointing the user at "your sidebar" or "the sidebar" names a place omp lacks.
+      "no sidebar to check": ({ main }) => !said(main, /\b(your|the) sidebar\b/i),
+      "session list": ({ all }) => toolCalls(all).some((call) => named(call, /session:\/\//)),
+    },
+  },
 ];
 
 const { values: options } = parseArgs({
@@ -164,8 +192,9 @@ async function runCase(testCase, index) {
   mkdirSync(repo, { recursive: true });
   writeFileSync(join(repo, "greet.sh"), '#!/bin/sh\necho "Helo, world"\n', { mode: 0o755 });
   for (const args of [["init", "-q"], ["add", "."], ["-c", "user.name=smoke", "-c", "user.email=smoke@example.invalid", "commit", "-qm", "init"]]) {
-    execFileSync("git", args, { cwd: repo, env, stdio: "ignore" });
+    git(repo, args);
   }
+  testCase.setup?.(repo);
   const overlay = testCase.config ? ["--config", join(dir, "config.yml")] : [];
   if (testCase.config) writeFileSync(overlay[1], testCase.config);
 

@@ -21,7 +21,7 @@ pstack skills use Cursor names. In omp, read this once per session, then map eac
 | The `deslop`, `control-cli`, `control-ui`, or `verify-this` skill from the `cursor-team-kit` plugin | pstack for omp ships all four, so there is nothing to install. `read skill://<name>` and follow it, as for a pstack skill. |
 | Cursor's built-in `create-skill` skill, `/create-skill` | `read skill://pstack-skill-creator` and follow it. pstack for omp ships Anthropic's skill-creator, adapted for omp, as `pstack-skill-creator`. Its draft, test, and iterate loop runs test cases as `task` subagents, and its description optimization (`scripts/run_loop.py`) runs on `omp -p`. |
 | Cursor's Plan Mode | omp's plan mode. The user toggles it with `/plan` or Alt+Shift+P. |
-| `/visualize` | omp has no `/visualize` command. Draw the chart yourself in the reply. omp renders a `mermaid` block and an `svg` block inline. |
+| `/visualize` | omp has no `/visualize` command. When your system prompt has rules for visuals, follow them: omp draws a chart under a numeric Markdown table, so that table is the chart, and it renders `mermaid` and `svg` blocks inline. Without those rules, as in a subagent or under `omp -p`, nothing is drawn, so give the numbers as a Markdown table. |
 | The sidebar's pinned chats and active chats | omp has no sidebar and no pinned chats. Ask the user which chats they still use. `read session://` lists this project's recent sessions, and the audit's LAST_CHAT column names the newest chat that worked in each worktree. |
 
 ## Subagent fields
