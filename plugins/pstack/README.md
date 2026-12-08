@@ -1,6 +1,6 @@
 # pstack
 
-> **In omp.** Install pstack with `omp plugin marketplace add gokselk/pstack-omp` and `omp plugin install pstack@pstack-omp`. Update it with `omp plugin marketplace update pstack-omp` and `omp plugin upgrade pstack@pstack-omp`. Then type each command in these docs as `/skill:<name>`, such as `/skill:setup-pstack`. Steps that need a Cursor-only feature are skipped in omp. Those features are Custom Modes, cloud agents and Projects, and automations, including the benny pack. The `pstack-omp-adapter` skill maps the rest.
+> **In omp.** Install pstack with `omp plugin marketplace add gokselk/pstack-omp` and `omp plugin install pstack@pstack-omp`. Update it with `omp plugin marketplace update pstack-omp` and `omp plugin upgrade pstack@pstack-omp`. Then type each command in these docs as `/skill:<name>`, such as `/skill:setup-pstack`. `setup-pstack` writes its model rule to `~/.omp/agent/rules/pstack-models.md`. Steps that need a Cursor-only feature are skipped in omp. Those features are Custom Modes, cloud agents and Projects, and automations, including the benny pack. The `pstack-omp-adapter` skill maps the rest.
 
 i'm [poteto](https://x.com/poteto). i'm not a president or ceo, but i've worked with millions of lines of code at Meta, Netflix, and Cursor. i'm also on the react core team where i help build and maintain react compiler.
 

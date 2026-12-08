@@ -64,7 +64,7 @@ omp injects every `alwaysApply: true` rule in `~/.omp/agent/rules/` into each ne
 
 ## Rewritten paths
 
-pstack for omp already has these swapped in every skill and agent, so the text you follow names the omp folder. If you meet the Cursor form anywhere else, such as in upstream docs, use the omp form.
+pstack for omp already has these swapped in every skill and agent, and in the README and the guide, so the text you follow names the omp folder. If you meet the Cursor form anywhere else, such as in upstream's files on GitHub, use the omp form.
 
 | Cursor | omp |
 | --- | --- |

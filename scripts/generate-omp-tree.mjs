@@ -185,10 +185,11 @@ for (const line of adapter.split("\n")) {
 const paragraphs = (lines) => lines.join("\n").trim();
 
 // The rows are the translation, with one exception: the adapter's "Rewritten paths" table is applied to the text of
-// every skill and agent. A row is advice the model weighs against the skill's own words, and for a folder to write
-// to it lost: with rows alone, Sonnet 5 named `.cursor/skills/` as the place for a skill edit in 6 of 15 runs,
-// and in 0 of 26 once the text itself named the omp folder. Add a pair there only for a path a test run shows a
-// model copying. MAINTAINING.md has the numbers.
+// every skill and agent, and of the README and the guide, so they name the folders the skills write to. A row is
+// advice the model weighs against the skill's own words, and for a folder to write to it lost: with rows alone,
+// Sonnet 5 named `.cursor/skills/` as the place for a skill edit in 6 of 15 runs, and in 0 of 26 once the text itself
+// named the omp folder. Add a pair there only for a path a test run shows a model copying. MAINTAINING.md has the
+// numbers.
 const REWRITE_SECTION = "Rewritten paths";
 const rewrites = (sections.find((section) => section.heading === REWRITE_SECTION)?.rows ?? [])
   .map((row) => row.match(/^\| `([^`]+)` \| `([^`]+)` \|$/)?.slice(1) ?? [row])
@@ -469,10 +470,9 @@ function render() {
   const files = new Map(
     copies.map(([root, path]) => {
       const key = relative(ROOT_DIRS[root], path);
-      const isPrompt = root !== ADAPTER_ROOT && /^(skills|agents)\/.*\.md$/.test(key);
-      if (!isPrompt) return [key, file(path)];
+      if (root === ADAPTER_ROOT || !key.endsWith(".md")) return [key, file(path)];
       const body = source(path);
-      const hide = root !== ADAPTER_ROOT && /^skills\/[^/]+\/SKILL\.md$/.test(key);
+      const hide = /^skills\/[^/]+\/SKILL\.md$/.test(key);
       const agent = /^agents\/[^/]+\.md$/.test(key);
       return [key, { ...file(path), bytes: Buffer.from(hide ? hidden(body) : agent ? forOmp(body, posix.basename(key, ".md")) : body) }];
     }),
