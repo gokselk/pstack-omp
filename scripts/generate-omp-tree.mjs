@@ -94,6 +94,8 @@ const LINK = /\]\(([^)\s]+)\)/g;
 // whose skills pstack names and this tree ships, and Cursor's create-skill, /loop, /visualize, Custom Modes, Plan Mode,
 // Projects, sidebar chats, and install commands, which the Claude Code tree leaves unmapped. The pinned chats key skips
 // a bare "sidebar": poteto-help's "Customize in the sidebar" is an install step, which the /add-plugin row covers.
+// worker.md keys poteto-mode's kickoff line, whose absolute path in omp is the plugin cache's, which changes with every
+// pstack version.
 // A key that stops matching drops its rows with no error. Upstream 0.15.43 reworded reflect to "the active transcript"
 // and "the whole transcript", which the agent-transcripts key did not match, so that sync shipped reflect without its
 // transcripts row. A bare "transcript" would also match the terminal transcripts of control-cli and verify-this. Writing
@@ -130,6 +132,7 @@ const TERMS = [
   { key: "/add-plugin", re: /\/add-plugin|\/plugin install/ },
   { key: "`/visualize`", re: /`\/visualize`/ },
   { key: "pinned chats", re: /\bpinned (and active )?chats?\b/ },
+  { key: "worker.md", re: /worker\.md/ },
 ];
 const ROUTE_KEY = "Run another pstack skill";
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
