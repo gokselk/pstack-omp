@@ -38,7 +38,7 @@ pstack skills use Cursor names. In omp, read this once per session, then map eac
 | `run_in_background: true` | Omit. With async on, spawns already run in the background and their results arrive on their own. Call `wait` only when you are blocked with nothing else to do. |
 | `resume` | `write agent://<id>` with the follow-up. omp revives an idle or parked agent with its context. To steer a running agent, write to it the same way. |
 | `file_attachments` | List the paths in `task`. Put long shared material in a `local://<name>.md` file and name it, since subagents share your `local://` root. |
-| `Read <path>/worker.md before anything else.`, and this file's absolute path in a `poteto-agent` prompt | Write the kickoff line as `Read skill://poteto-mode/worker.md before anything else.`, and where a prompt needs this file's path, give `skill://poteto-mode`. Never write the plugin cache's absolute path in a brief: it changes with every pstack version. |
+| `Read <path>/worker.md before anything else.`, and this file's absolute path in a delegate's prompt | Write the kickoff line as `Read skill://poteto-mode/worker.md before anything else.`, and where a prompt needs this file's path, give `skill://poteto-mode`. Never write the plugin cache's absolute path in a brief: it changes with every pstack version. |
 | A pstack file in a `Task` brief, such as a reference prompt or a playbook | Name it as `skill://<name>/<path>`, such as `skill://poteto-mode/playbooks/feature.md`. Subagents resolve it as you do; a relative or `plugins/pstack/...` path sends them searching the disk. When the brief has them follow a pstack skill or reference prompt, also tell them to read `skill://pstack-omp-adapter` first. |
 
 ## Models
