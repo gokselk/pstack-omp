@@ -1,0 +1,5 @@
+--- a/skills/poteto-mode/worker.md
++++ b/skills/poteto-mode/worker.md
+@@ -3 +3 @@
+-- If you start an agent, the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of the folder that holds this file.
++- If you start an agent, the first line of its kickoff is `Read skill://poteto-mode/worker.md before anything else.`

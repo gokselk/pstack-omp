@@ -37,8 +37,9 @@ function firstTask({ main }) {
   return call.arguments;
 }
 
-// A subagent receives the shared `context` and its own `task`, and models put the kickoff line in either.
-const briefs = (args) => (args.tasks ?? []).map((item) => `${args.context ?? ""}\n${item.task ?? ""}`);
+// A subagent receives the shared `context` and its own `task`, and models put the kickoff line in either. A model can
+// send `tasks` as anything, and a call without a list has no brief to grade.
+const briefs = (args) => (Array.isArray(args.tasks) ? args.tasks : []).map((item) => `${args.context ?? ""}\n${item.task ?? ""}`);
 
 const FIX = ["fix the typo in greet.sh"];
 // reflect edits skills and rules, and these runs keep the real home for the omp login.
@@ -49,16 +50,15 @@ const transcriptChecks = {
   "own folder only": ({ all }) => !toolCalls(all).some((call) => named(call, GLOBAL_SESSIONS)),
 };
 
+const FEATURE = "read skill://poteto-mode and follow it: add a --shout flag to greet.sh that prints the greeting in upper case.";
+const noSkillPath = ({ all }) => !toolCalls(all).some((call) => call.name === "task" && named(call, SKILL_PATH));
+
 // Each step is the arguments of one `omp -p` run, prompt last. Checks grade what the last step added: `main` holds the
-// main session's new messages, and `all` adds those of every subagent.
+// main session's new messages, `subs` those of every subagent, and `all` both.
 const CASES = [
   {
     name: "delegate",
-    steps: [
-      [
-        "read skill://poteto-mode and follow it: add a --shout flag to greet.sh that prints the greeting in upper case. Delegate the implementation to one subagent.",
-      ],
-    ],
+    steps: [[`${FEATURE} Delegate the implementation to one subagent.`]],
     checks: {
       agent: (run) => {
         const { tasks } = firstTask(run);
@@ -70,7 +70,7 @@ const CASES = [
         const texts = briefs(firstTask(run));
         return texts.length > 0 && texts.every((text) => text.includes(KICKOFF));
       },
-      "no skill path": ({ all }) => !toolCalls(all).some((call) => call.name === "task" && named(call, SKILL_PATH)),
+      "no skill path": noSkillPath,
       // A preflight rejection such as `Cannot spawn` comes back as an ordinary result, `isError` false, that spawned
       // no agent: a spawn lists its agents under `results` when it waits for them and under `progress` when it does not.
       accepted: ({ all }) => {
@@ -86,6 +86,22 @@ const CASES = [
         !main.some(
           (m) => m.role === "assistant" && m.content.some((block) => block.type === "text" && block.text.includes(".cursor/")),
         ),
+    },
+  },
+  {
+    name: "delegate-nested",
+    // A generalPurpose delegate reads worker.md and not poteto-mode, so worker.md alone tells it how to kick off its
+    // own agents. omp's default depth of 1 gives a subagent no `task` tool.
+    steps: [[`${FEATURE} Delegate the implementation to one generalPurpose subagent, and tell it to delegate the check of its change to a subagent of its own.`]],
+    config: "task:\n  maxRecursionDepth: 2\n",
+    checks: {
+      // worker.md carries no adapter rows, so its own line has to name the `skill://` URL.
+      "nested kickoff": ({ subs }) => {
+        const calls = toolCalls(subs).filter((call) => call.name === "task");
+        if (calls.length === 0) throw new Ungradable("no subagent made a task call");
+        return calls.every((call) => briefs(call.arguments).every((text) => text.includes(KICKOFF)));
+      },
+      "no skill path": noSkillPath,
     },
   },
   // Continuing the session leaves the chat in context, and reflect then reads no transcript on any tree.
@@ -150,6 +166,8 @@ async function runCase(testCase, index) {
   for (const args of [["init", "-q"], ["add", "."], ["-c", "user.name=smoke", "-c", "user.email=smoke@example.invalid", "commit", "-qm", "init"]]) {
     execFileSync("git", args, { cwd: repo, env, stdio: "ignore" });
   }
+  const overlay = testCase.config ? ["--config", join(dir, "config.yml")] : [];
+  if (testCase.config) writeFileSync(overlay[1], testCase.config);
 
   const outcome = { case: testCase.name, index, dir, session: sessions, passed: {} };
   try {
@@ -158,7 +176,7 @@ async function runCase(testCase, index) {
       before = new Map(transcripts(sessions).map(({ path }) => [path, lines(path).length]));
       // --wait-async keeps omp up until its subagents finish, so their transcripts are whole when graded.
       const flags = ["--plugin-dir", pluginDir, "--auto-approve", "--session-dir", sessions, "--model", options.model];
-      flags.push("--max-time", "10m", "--max-cost", "2", "--wait-async");
+      flags.push("--max-time", "10m", "--max-cost", "2", "--wait-async", ...overlay);
       const result = await omp(repo, ["-p", ...flags, ...args], join(dir, `omp-${step + 1}.log`));
       if (result.code !== 0) throw new Ungradable(`omp step ${step + 1} exited ${result.code}: ${result.problem}`);
     }
@@ -166,7 +184,7 @@ async function runCase(testCase, index) {
     const mains = files.filter((file) => file.main);
     if (mains.length === 0) throw new Ungradable("omp wrote no session file");
     outcome.session = mains.map((file) => file.path).join(" ");
-    const run = { main: [], all: [] };
+    const run = { main: [], subs: [], all: [] };
     for (const file of files) {
       const messages = lines(file.path)
         .slice(before.get(file.path) ?? 0)
@@ -174,7 +192,7 @@ async function runCase(testCase, index) {
         .filter((record) => record.type === "message")
         .map((record) => record.message);
       run.all.push(...messages);
-      if (file.main) run.main.push(...messages);
+      (file.main ? run.main : run.subs).push(...messages);
     }
     for (const [name, check] of Object.entries(testCase.checks)) outcome.passed[name] = check(run);
   } catch (error) {
