@@ -356,7 +356,9 @@ function sleepyJava(fakes: string) {
     java,
     `#!/usr/bin/env node\nimport fs from "node:fs";\n` +
       `process.on("SIGTERM", () => {});\n` +
-      `fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\n` +
+      // Renamed into place, so a test that waits for the file never reads it empty.
+      `fs.writeFileSync(${JSON.stringify(`${pidFile}.tmp`)}, String(process.pid));\n` +
+      `fs.renameSync(${JSON.stringify(`${pidFile}.tmp`)}, ${JSON.stringify(pidFile)});\n` +
       `setTimeout(() => {}, 60_000);\n`,
     { mode: 0o755 },
   );
