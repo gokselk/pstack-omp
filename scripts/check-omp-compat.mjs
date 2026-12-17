@@ -21,7 +21,8 @@ const PLUGIN = `${MARKETPLACE.plugins[0].name}@${MARKETPLACE.name}`;
 // Each `omp read` takes about a second, mostly startup, and the tree names about 65 URLs.
 const CONCURRENCY = 8;
 const TIMEOUT_MS = 60_000;
-// `<` keeps placeholders such as `skill://<name>/<path>` and `cfg://<key>/save` out.
+// `<` keeps placeholders such as `skill://<name>/<path>` and `cfg://<key>/save` out, and cuts
+// `cfg://modelPresets/<name>/save` to the setting before the placeholder.
 const SKILL_URL = /skill:\/\/[a-z0-9][^\s`'"()<>[\]]*/g;
 const CFG_URL = /cfg:\/\/([A-Za-z][^\s`'"()<>[\]]*)/g;
 const DOTTED = /`([A-Za-z]\w*(?:\.\w+)+)`/g;
@@ -38,7 +39,7 @@ const cfgKeys = new Set();
 for (const doc of docs) {
   for (const [url] of doc.matchAll(SKILL_URL)) urls.add(url.replace(TRAILING_PUNCTUATION, ""));
   for (const [, path] of doc.matchAll(CFG_URL)) {
-    cfgKeys.add(path.replace(TRAILING_PUNCTUATION, "").replace(/\/save$/, "").replaceAll("/", "."));
+    cfgKeys.add(path.replace(TRAILING_PUNCTUATION, "").replace(/\/save$/, "").replace(/\/+$/, "").replaceAll("/", "."));
   }
 }
 // A backticked `a.b` is a setting only under a namespace a `cfg://` URL names, which keeps file names such as
