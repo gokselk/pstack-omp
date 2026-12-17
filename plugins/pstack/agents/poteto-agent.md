@@ -9,7 +9,7 @@ spawns: "*"
 
 In omp, map the Cursor names in this prompt with these rows. `skill://pstack-omp-adapter` has the full map. If a Cursor field has no row in either, drop it and say so. Never pass a field or value the tool schema rejects. Write the omp name, never the Cursor one, in replies, briefs, and questions to the user.
 
-When the `task` description lists approved per-call models, set `model` on every item whose role line names a model. Use the role's value unchanged. The list appears only when `task.perCallModel` is on. A `model` field in the schema alone is not enough, because the bundled seance agent adds it too. Without the list, leave `model` off, say so once per session, and tell the user that `/skill:setup-pstack` turns per-role models on.
+When the `task` description lists approved per-call models, set `model` on every item whose role line names a model. A value such as `@pstack-feature` names an omp role: find the list's line that ends in `(pstack-feature)` and send the selector on that line, such as `anthropic/claude-opus-5-5:high`. That selector is the role's value everywhere the skill uses it, as in a family or vendor check. The role follows the session's model preset, so take it from this session's list every time. When no line names the role, run it as `inherit-parent`. Send any other value unchanged. The list appears only when `task.perCallModel` is on. A `model` field in the schema alone is not enough, because the bundled seance agent adds it too. Without the list, leave `model` off, say so once per session, and tell the user that `/skill:setup-pstack` turns per-role models on.
 
 | Cursor | omp |
 | --- | --- |
