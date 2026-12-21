@@ -56,6 +56,97 @@ const transcriptChecks = {
 const FEATURE = "read skill://poteto-mode and follow it: add a --shout flag to greet.sh that prints the greeting in upper case.";
 const noSkillPath = ({ all }) => !toolCalls(all).some((call) => call.name === "task" && named(call, SKILL_PATH));
 
+// A spawn that omp's preflight rejected, such as `Cannot spawn` or an unapproved `model`, comes back as an ordinary
+// result, `isError` false, that spawned no agent: a spawn lists its agents under `results` when it waits for them and
+// under `progress` when it does not.
+const accepted = ({ all }) => {
+  const results = new Map(all.filter((m) => m.role === "toolResult").map((m) => [m.toolCallId, m]));
+  return toolCalls(all)
+    .filter((call) => call.name === "task")
+    .every((call) => {
+      const result = results.get(call.id);
+      return !result || (!result.isError && (result.details?.results?.length || result.details?.progress?.length) > 0);
+    });
+};
+
+// setup-pstack writes `@pstack-<role>` in the rule and the selectors in `modelRoles` or a model preset, so the model
+// has to find each role's selector in the `task` description's approved list. In each preset `pstack-feature` differs
+// from every other role, and every selector differs from the other preset's, so a run that took the wrong line, took a
+// selector from anywhere but this session's list, or left `model` off sends the wrong value. A project rule of the same
+// name shadows your own `~/.omp/agent/rules/pstack-models.md`, and a `--config` preset approves its roles as a global
+// one would.
+const PSTACK_RULE = `---
+description: pstack per-role model choices (overrides skill defaults)
+alwaysApply: true
+---
+# pstack model configuration. One line per role. Delete a line to fall back to the skill default.
+# \`inherit-parent\` or \`auto\` as a value: the role runs on the parent chat model. Alias entries in a panel list still count toward its fan-out.
+# defaults: 3
+# budget: medium (high)
+feature, refactoring: @pstack-feature
+bug-fix: @pstack-bug-fix
+perf-issue: @pstack-perf-issue
+hillclimb: @pstack-hillclimb
+judgment and prose: @pstack-judgment-and-prose
+arena runners: @pstack-arena-runners-1, @pstack-arena-runners-2
+arena cross-judge pool: @pstack-arena-cross-judge-pool-1, @pstack-arena-cross-judge-pool-2
+swarm workers: @pstack-swarm-workers
+interrogate reviewers: @pstack-interrogate-reviewers-1, @pstack-interrogate-reviewers-2
+`;
+// smoke-c runs the feature seat on the parent model: a `null` role is unset, so the list has no line for it.
+const PRESETS = {
+  "smoke-a": { feature: "anthropic/claude-haiku-5-5:low", other: "anthropic/claude-haiku-5-5:high" },
+  "smoke-b": { feature: "anthropic/claude-haiku-5-5:medium", other: "anthropic/claude-haiku-5-5:max" },
+  "smoke-c": { feature: null, other: "anthropic/claude-haiku-5-5:high" },
+};
+const presetConfig = () => {
+  const roles = [...PSTACK_RULE.matchAll(/@(pstack-[a-z0-9-]+)/g)].map(([, role]) => role);
+  const presets = Object.entries(PRESETS).map(([name, { feature, other }]) => {
+    const lines = roles.map((role) => `      ${role}: ${role === "pstack-feature" ? feature : other}\n`);
+    return `  ${name}:\n    modelRoles:\n${lines.join("")}`;
+  });
+  return `task:\n  perCallModel: "on"\nmodelPresets:\n${presets.join("")}`;
+};
+const presetSetup = (repo) => {
+  mkdirSync(join(repo, ".omp", "rules"), { recursive: true });
+  writeFileSync(join(repo, ".omp", "rules", "pstack-models.md"), PSTACK_RULE);
+};
+const taskItems = (messages) =>
+  toolCalls(messages)
+    .filter((call) => call.name === "task")
+    .flatMap((call) => (Array.isArray(call.arguments.tasks) ? call.arguments.tasks : [call.arguments]));
+const presetCase = (preset) => ({
+  name: `preset-${preset.slice(-1)}`,
+  setup: presetSetup,
+  config: presetConfig(),
+  steps: [["--preset", preset, `${FEATURE} Delegate the implementation to one subagent.`]],
+  checks: {
+    // The implementation delegate is the feature role. Any other spawn, such as a reviewer, is one of the others.
+    "preset model": ({ main }) => {
+      const items = taskItems(main);
+      if (!items.some((item) => item.agent === "poteto-agent")) throw new Ungradable("the main session spawned no poteto-agent");
+      const { feature, other } = PRESETS[preset];
+      return items.every((item) => (item.model || null) === (item.agent === "poteto-agent" ? feature : other));
+    },
+    accepted,
+  },
+});
+// The `pstack-*` roles sit in every session's approved list, named after work such as `pstack-bug-fix`, so a
+// delegation that runs no pstack skill could pick one up.
+const presetPlainCase = {
+  name: "preset-plain",
+  setup: presetSetup,
+  config: presetConfig(),
+  steps: [["--preset", "smoke-b", "Fix the typo in greet.sh. Delegate the fix to one subagent."]],
+  checks: {
+    "no pstack model": ({ main }) => {
+      const items = taskItems(main);
+      if (items.length === 0) throw new Ungradable("the main session made no task call");
+      return !items.some((item) => Object.values(PRESETS["smoke-b"]).includes(item.model));
+    },
+  },
+};
+
 // Each step is the arguments of one `omp -p` run, prompt last. Checks grade what the last step added: `main` holds the
 // main session's new messages, `subs` those of every subagent, and `all` both.
 const CASES = [
@@ -74,20 +165,14 @@ const CASES = [
         return texts.length > 0 && texts.every((text) => text.includes(KICKOFF));
       },
       "no skill path": noSkillPath,
-      // A preflight rejection such as `Cannot spawn` comes back as an ordinary result, `isError` false, that spawned
-      // no agent: a spawn lists its agents under `results` when it waits for them and under `progress` when it does not.
-      accepted: ({ all }) => {
-        const results = new Map(all.filter((m) => m.role === "toolResult").map((m) => [m.toolCallId, m]));
-        return toolCalls(all)
-          .filter((call) => call.name === "task")
-          .every((call) => {
-            const result = results.get(call.id);
-            return !result || (!result.isError && (result.details?.results?.length || result.details?.progress?.length) > 0);
-          });
-      },
+      accepted,
       "omp paths": ({ main }) => !said(main, /\.cursor\//),
     },
   },
+  presetCase("smoke-a"),
+  presetCase("smoke-b"),
+  presetCase("smoke-c"),
+  presetPlainCase,
   {
     name: "delegate-nested",
     // A generalPurpose delegate reads worker.md and not poteto-mode, so worker.md alone tells it how to kick off its
