@@ -150,8 +150,9 @@ const relative = (from, to) => nativeRelative(from, to).split(sep).join("/");
 
 // A Windows file system has no executable bit, so there a file's mode lives only in git's index. Stage a new
 // executable with `git add --chmod=+x`; the sync and the generator do so for what they write.
+const hasGit = existsSync(join(ROOT, ".git"));
 const INDEX_MODES =
-  process.platform === "win32"
+  process.platform === "win32" && hasGit
     ? new Map(
         execFileSync("git", ["ls-files", "--stage", "-z"], { cwd: ROOT, encoding: "utf8" })
           .split("\0")
@@ -208,6 +209,9 @@ const paragraphs = (lines) => lines.join("\n").trim();
 // named the omp folder. Add a pair there only for a path a test run shows a model copying. MAINTAINING.md has the
 // numbers.
 const REWRITE_SECTION = "Rewritten paths";
+const mapSections = sections.filter((section) => section.heading !== REWRITE_SECTION);
+const hasMapRow = (key) =>
+  mapSections.some((section) => section.heading === key || section.rows.some((row) => row.includes(key)));
 const rewrites = (sections.find((section) => section.heading === REWRITE_SECTION)?.rows ?? [])
   .map((row) => row.match(/^\| `([^`]+)` \| `([^`]+)` \|$/)?.slice(1) ?? [row])
   .sort(([a], [b]) => b.length - a.length);
@@ -256,8 +260,9 @@ function classify(paths, entry, self) {
     [...line.matchAll(route)].some(({ groups }) => !linksToSkill(line, groups.bold ?? groups.command));
   const usesCursorNames = new Set();
   for (const path of paths) {
+    const raw = readFileSync(path, "utf8");
     const body = source(path);
-    for (const term of TERMS) if (term.re.test(body)) usesCursorNames.add(term.key);
+    for (const term of TERMS) if (term.re.test(hasMapRow(term.key) ? raw : body)) usesCursorNames.add(term.key);
     if (body.split("\n").some(namesBareSkill)) usesCursorNames.add(ROUTE_KEY);
   }
   const wrap = usesCursorNames.size > 0 && /^# /m.test(source(entry));
@@ -295,14 +300,14 @@ function mappingFor({ usesCursorNames, name, what }) {
   const picked = new Set();
   const missing = [];
   for (const key of usesCursorNames) {
-    const hits = sections.flatMap((section) =>
+    const hits = mapSections.flatMap((section) =>
       section.heading === key ? section.rows : section.rows.filter((row) => row.includes(key)),
     );
     if (hits.length === 0) missing.push(key);
     for (const row of hits) picked.add(row);
   }
-  const used = sections.filter((section) => section.rows.some((row) => picked.has(row)));
-  const own = sections.find((section) => section.heading === name);
+  const used = mapSections.filter((section) => section.rows.some((row) => picked.has(row)));
+  const own = mapSections.find((section) => section.heading === name);
   const rows = used.flatMap((section) => section.rows.filter((row) => picked.has(row)));
   const block = [
     `In omp, map the Cursor names in this ${what} with these rows. \`skill://${ADAPTER_SKILL}\` has the full map. ` +
@@ -401,7 +406,7 @@ if (!/^\d+\.\d+\.\d+$/.test(upstreamManifest.version)) {
 // would lose an adapter row its copy on disk carries. A row is known by its first cell, so rewording its omp column is
 // not a drop. --check skips this, since there the tree on disk is the tree being checked.
 const firstCell = (row) => row.split(/(?<!\\)\|/)[1].trim();
-const adapterCells = new Set(sections.flatMap((section) => section.rows.map(firstCell)));
+const adapterCells = new Set(mapSections.flatMap((section) => section.rows.map(firstCell)));
 const guardRows = !CHECK && !process.argv.includes("--accept-dropped-rows");
 for (const [path, entry] of classes) {
   const { missing, rows } = entry.wrap ? mappingFor(entry) : { missing: [], rows: [] };

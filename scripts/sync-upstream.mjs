@@ -25,7 +25,7 @@ const VENDORED = [
   // Its TERMS list keys the Cursor names pstack's skills use; the generator pins it.
   "scripts/generate-pstack-harness-trees.mjs",
 ];
-const ref = process.argv[2] ?? "main";
+const ref = process.argv[2] || "main";
 if (ref.startsWith("-")) throw new Error(`ref ${JSON.stringify(ref)} looks like a git option`);
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 

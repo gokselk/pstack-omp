@@ -66,7 +66,7 @@ describe("upstream's statechart suite", { skip: LINUX_ONLY, concurrency: Math.ma
       await Promise.race([closed, sleep(5_000)]);
       const failed = [...new Set(output.split("\n").filter((line) => line.startsWith("✖ ")))].join("\n");
       assert.equal(code, 0, `exit ${code ?? signal}\n${failed}\n\n${tail(output)}`);
-      assert.match(output, /^ℹ tests [1-9]/m);
+      assert.match(output, /^(?:ℹ|#) tests [1-9]/m);
     });
 });
 

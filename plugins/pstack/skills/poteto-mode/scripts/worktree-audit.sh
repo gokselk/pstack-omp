@@ -82,7 +82,7 @@ fi
 # path, C:\x, which Git Bash's pwd -P spells /c/x, or /tmp/x under $TEMP; there
 # pwd -W gives C:/x, and other shells reject -W.
 canonical() { (cd "$1" 2>/dev/null && { pwd -W 2>/dev/null || pwd -P; }) || printf '%s' "${1%/}"; }
-home_dir=${HOME:-$USERPROFILE}
+home_dir=${HOME:-${USERPROFILE:-}}
 home=$(canonical "$home_dir")
 tmp=$(canonical "${TMPDIR:-${TMP:-${TEMP:-/tmp}}}")
 sessions="$home_dir/.omp/agent/sessions"

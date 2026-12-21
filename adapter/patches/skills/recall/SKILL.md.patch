@@ -1,0 +1,5 @@
+--- a/skills/recall/SKILL.md
++++ b/skills/recall/SKILL.md
+@@ -22 +22 @@
+-Transcripts live at `~/.cursor/projects/<slug>/agent-transcripts/<uuid>/<uuid>.jsonl`, where `<slug>` is the workspace path with the leading slash dropped and each "/" turned into "-" (so `/Users/you/proj` becomes `Users-you-proj`). Every line is one chat message.
++Find this workspace's transcripts from `$PI_SESSION_FILE` (run `echo "$PI_SESSION_FILE"` in `bash`). Earlier sessions of this workspace are the other `.jsonl` files in the main transcript's folder; list only that folder with `glob` and never scan any other session folder.

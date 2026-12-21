@@ -82,6 +82,8 @@ pstack for omp already has these swapped in every skill and agent, and in the RE
 | --- | --- |
 | `~/.cursor/skills/` | `~/.omp/agent/skills/` |
 | `.cursor/skills/` | `.omp/skills/` |
+| `~/.cursor/rules/pstack-models.mdc` | `~/.omp/agent/rules/pstack-models.md` |
+| `.cursor/rules/**` | `.omp/rules/**` |
 
 ## Paths
 

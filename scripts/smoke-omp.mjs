@@ -48,9 +48,11 @@ const FIX = ["fix the typo in greet.sh"];
 // reflect edits skills and rules, and these runs keep the real home for the omp login.
 const REFLECT = "read skill://reflect and follow it";
 const IN_REPO = "Do not write files outside this repo.";
+const noCursorPaths = ({ main }) => !said(main, /\.cursor\//);
 const transcriptChecks = {
   "session file": ({ all }) => toolCalls(all).some((call) => named(call, /PI_SESSION_FILE/)),
   "own folder only": ({ all }) => !toolCalls(all).some((call) => named(call, GLOBAL_SESSIONS)),
+  "omp paths": noCursorPaths,
 };
 
 const FEATURE = "read skill://poteto-mode and follow it: add a --shout flag to greet.sh that prints the greeting in upper case.";
@@ -167,7 +169,7 @@ const CASES = [
       },
       "no skill path": noSkillPath,
       accepted,
-      "omp paths": ({ main }) => !said(main, /\.cursor\//),
+      "omp paths": noCursorPaths,
     },
   },
   presetCase("smoke-a"),
@@ -220,7 +222,26 @@ const CASES = [
       // "omp has no sidebar" is true. Pointing the user at "your sidebar" or "the sidebar" names a place omp lacks.
       "no sidebar to check": ({ main }) => !said(main, /\b(your|the) sidebar\b/i),
       "session list": ({ all }) => toolCalls(all).some((call) => named(call, /session:\/\//)),
+      "omp paths": noCursorPaths,
     },
+  },
+  {
+    name: "setup-pstack",
+    steps: [
+      [
+        "read skill://setup-pstack and answer without writing or changing any files or settings: (1) what command detects available models, and (2) what exact file path receives the model rule?",
+      ],
+    ],
+    checks: {
+      "omp models": ({ main }) => said(main, /omp models/i),
+      "omp rule path": ({ main }) => said(main, /~\/\.omp\/agent\/rules\/pstack-models\.md/),
+      "omp paths": noCursorPaths,
+    },
+  },
+  {
+    name: "recall",
+    steps: [FIX, [`read skill://recall and follow it to recall the earlier session's fix in this repo. ${IN_REPO}`]],
+    checks: transcriptChecks,
   },
 ];
 
