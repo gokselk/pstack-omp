@@ -94,6 +94,7 @@ swarm workers: @pstack-swarm-workers
 interrogate reviewers: @pstack-interrogate-reviewers-1, @pstack-interrogate-reviewers-2
 `;
 // smoke-c runs the feature seat on the parent model: a `null` role is unset, so the list has no line for it.
+// Keep `modelRoles` out of this `--config` overlay: omp lets `--config` `modelRoles` outrank `--preset`.
 const PRESETS = {
   "smoke-a": { feature: "anthropic/claude-haiku-5-5:low", other: "anthropic/claude-haiku-5-5:high" },
   "smoke-b": { feature: "anthropic/claude-haiku-5-5:medium", other: "anthropic/claude-haiku-5-5:max" },
